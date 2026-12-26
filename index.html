@@ -11,8 +11,6 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Alpha">
-  
-  <!-- Fixed Icon Paths (Root me hain) -->
   <link rel="apple-touch-icon" href="icon-192.png">
   <link rel="icon" type="image/png" href="icon-192.png">
 
@@ -22,6 +20,7 @@
       background: #0f172a; color: #f1f5f9;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       padding: 16px; min-height: 100vh;
+      user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
     }
     h1 { 
       font-size: 1.4rem; margin-bottom: 16px; color: #38bdf8; 
@@ -65,6 +64,7 @@
       border-radius: 10px; font-size: 16px; font-weight: bold; cursor: pointer;
     }
 
+    /* Fullscreen PDF Viewer */
     #pdf-viewer {
       position: fixed; inset: 0; z-index: 9999;
       background: #0f172a; display: none; flex-direction: column;
@@ -80,9 +80,18 @@
       text-overflow: ellipsis; white-space: nowrap; 
     }
     #pdf-frame { flex: 1; width: 100%; border: none; background: #fff; }
+
+    /* Loading overlay */
+    #pdf-loader {
+      position: fixed; inset: 0; z-index: 10000;
+      background: rgba(15,23,42,0.9); color: #38bdf8;
+      display: none; align-items: center; justify-content: center;
+      font-size: 18px; font-weight: bold;
+    }
+    #pdf-loader.active { display: flex; }
   </style>
 </head>
-<body>
+<body oncontextmenu="return false;" onselectstart="return false;" ondragstart="return false;">
 
 <div id="app">
   <h1>
@@ -112,6 +121,7 @@
   </div>
 </div>
 
+<!-- Fullscreen PDF Viewer -->
 <div id="pdf-viewer">
   <div id="pdf-topbar">
     <button class="back-btn" onclick="closePDF()">← Back</button>
@@ -121,7 +131,10 @@
   <iframe id="pdf-frame" allowfullscreen></iframe>
 </div>
 
+<div id="pdf-loader">Loading PDF...</div>
+
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 
 <script>
   const SUPABASE_URL = "https://sarergpgiwmgbsinbznr.supabase.co";
@@ -142,8 +155,12 @@
   const pdfViewer = document.getElementById('pdf-viewer');
   const pdfTitle = document.getElementById('pdf-title');
   const pdfFrame = document.getElementById('pdf-frame');
+  const pdfLoader = document.getElementById('pdf-loader');
   const installBtn = document.getElementById('install-btn');
 
+  let currentBlobUrl = null;
+
+  // ====== PWA ======
   let deferredPrompt = null;
   const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
 
@@ -179,7 +196,6 @@
   function showScreen(name) {
     Object.keys(screens).forEach(k => screens[k].classList.remove('active'));
     screens[name].classList.add('active');
-    
     if (name === 'subjects' && deferredPrompt && !isStandalone) {
       installBtn.style.display = 'block';
     } else {
@@ -187,6 +203,7 @@
     }
   }
 
+  // ====== LOAD SUBJECTS ======
   async function loadSubjects() {
     try {
       const { data, error } = await supabaseClient
@@ -206,6 +223,7 @@
     }
   }
 
+  // ====== CHAPTERS ======
   async function openSubject(sub) {
     chapterSubjectTitle.textContent = sub.name;
     showScreen('chapters');
@@ -229,6 +247,7 @@
     }
   }
 
+  // ====== CONTENTS ======
   async function openChapter(chap) {
     contentChapterTitle.textContent = chap.title;
     showScreen('content');
@@ -253,16 +272,60 @@
     }
   }
 
-  function openPDF(url, title) {
+  // ====== OPEN PDF WITH BLOB (No direct URL exposure) ======
+  async function openPDF(url, title) {
     pdfTitle.textContent = title || 'PDF';
-    pdfFrame.src = url;
     pdfViewer.classList.add('active');
+    pdfLoader.classList.add('active');
+    pdfFrame.src = '';
+
+    try {
+      // PDF ko fetch karke Blob me badlo
+      const response = await fetch(url);
+      if (!response.ok) throw new Error('PDF fetch fail');
+      const blob = await response.blob();
+      
+      // Pichla blob clear karo
+      if (currentBlobUrl) URL.revokeObjectURL(currentBlobUrl);
+      
+      // Naya Blob URL banao (ye browser memory me hota hai, direct link nahi)
+      currentBlobUrl = URL.createObjectURL(blob);
+      
+      // Iframe me Blob URL daalo
+      pdfFrame.src = currentBlobUrl;
+      pdfLoader.classList.remove('active');
+    } catch (err) {
+      pdfLoader.classList.remove('active');
+      pdfViewer.classList.remove('active');
+      console.error('PDF error:', err);
+    }
   }
 
   function closePDF() {
     pdfViewer.classList.remove('active');
     pdfFrame.src = '';
+    if (currentBlobUrl) {
+      URL.revokeObjectURL(currentBlobUrl);
+      currentBlobUrl = null;
+    }
   }
+
+  // ====== BLOCK CONTEXT MENU / SHARE / KEYS ======
+  document.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey && ['s', 'p', 'u', 'c', 'v'].includes(e.key.toLowerCase())) ||
+        e.key === 'F12' ||
+        (e.ctrlKey && e.shiftKey && ['i', 'j', 'c'].includes(e.key.toLowerCase()))) {
+      e.preventDefault(); return false;
+    }
+  });
+
+  // Page hide hote hi Blob revoke karo taaki link expire ho jaye
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      // Tab background me jate hi Blob URL revoke (optional)
+      // But ye viewer band kar dega, isliye chhod diya
+    }
+  });
 
   loadSubjects();
 </script>
