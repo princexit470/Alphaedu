@@ -54,14 +54,12 @@
     }
     .list-item:active { background: #334155; border-color: #38bdf8; }
 
-    /* Install Button (Home par) */
     #install-btn {
       display: none; width: 100%; padding: 14px; margin-top: 16px;
       background: #38bdf8; color: #0f172a; border: none;
       border-radius: 10px; font-size: 16px; font-weight: bold; cursor: pointer;
     }
 
-    /* Fullscreen PDF Viewer */
     #pdf-viewer {
       position: fixed; inset: 0; z-index: 9999;
       background: #0f172a; display: none; flex-direction: column;
@@ -86,7 +84,6 @@
     }
     #pdf-loader.active { display: flex; }
 
-    /* Install Blocker Modal */
     #install-blocker {
       position: fixed; inset: 0; z-index: 10005;
       background: rgba(15, 23, 42, 0.95);
@@ -100,12 +97,8 @@
       border-radius: 16px; padding: 24px; max-width: 360px; width: 100%;
       text-align: center; box-shadow: 0 10px 30px rgba(0,0,0,0.6);
     }
-    .blocker-box h2 {
-      color: #38bdf8; font-size: 1.25rem; margin-bottom: 12px;
-    }
-    .blocker-box p {
-      color: #cbd5e1; font-size: 0.95rem; line-height: 1.5; margin-bottom: 20px;
-    }
+    .blocker-box h2 { color: #38bdf8; font-size: 1.25rem; margin-bottom: 12px; }
+    .blocker-box p { color: #cbd5e1; font-size: 0.95rem; line-height: 1.5; margin-bottom: 20px; }
     .blocker-install-btn {
       width: 100%; padding: 14px;
       background: #38bdf8; color: #0f172a; border: none;
@@ -124,13 +117,11 @@
 <div id="app">
   <h1><span class="alpha-logo">α</span> Alpha Educational Portal</h1>
 
-  <!-- STEP 1: Subjects -->
   <div id="screen-subjects" class="screen active">
     <div id="subjects-list"><p style="color:#94a3b8;padding:10px;">Loading subjects...</p></div>
     <button id="install-btn" onclick="installPWA()">📲 Install Alpha App (PDF ke liye zaroori)</button>
   </div>
 
-  <!-- STEP 2: Chapters -->
   <div id="screen-chapters" class="screen">
     <div class="header-bar">
       <button class="back-btn" onclick="showScreen('subjects')">← Back</button>
@@ -139,7 +130,6 @@
     <div id="chapters-list"></div>
   </div>
 
-  <!-- STEP 3: PDF List -->
   <div id="screen-content" class="screen">
     <div class="header-bar">
       <button class="back-btn" onclick="showScreen('chapters')">← Back</button>
@@ -149,7 +139,6 @@
   </div>
 </div>
 
-<!-- Fullscreen PDF Viewer -->
 <div id="pdf-viewer">
   <div id="pdf-topbar">
     <button class="back-btn" onclick="closePDF()">← Back</button>
@@ -161,11 +150,10 @@
 
 <div id="pdf-loader">Loading PDF...</div>
 
-<!-- Install Blocker Modal -->
 <div id="install-blocker">
   <div class="blocker-box">
     <h2>📲 App Install Zaroori Hai</h2>
-    <p>PDF ko dekhne aur download hone se bachane ke liye, pehle <b>Alpha App</b> install karein. Website par PDF open nahi hoga.</p>
+    <p>PDF dekhne ke liye pehle <b>Alpha App</b> install karein. Website browser me PDF open nahi hoga.</p>
     <button class="blocker-install-btn" onclick="triggerInstallFromBlocker()">📲 Install Alpha App Now</button>
     <button class="blocker-close-btn" onclick="hideBlocker()">Baad me karein</button>
   </div>
@@ -176,6 +164,9 @@
 <script>
   const SUPABASE_URL = "https://sarergpgiwmgbsinbznr.supabase.co";
   const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNhcmVyZ3BnaXdtZ2JzaW5iem5yIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgyOTUxMzcsImV4cCI6MjExMzg3MTEzN30.1WcSCAYY2LYQ2nL5cNvM0h14LIReFdUPbwoeppUjv8w";
+
+  const BACKEND_URL = "https://alpha-backend-rdem.onrender.com";
+  const APP_TOKEN = "ALPHA_SUPER_SECRET_TOKEN_2024";
 
   const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
@@ -197,11 +188,8 @@
   const installBlocker = document.getElementById('install-blocker');
 
   let currentBlobUrl = null;
-
-  // ====== PWA INSTALL STATE ======
   let deferredPrompt = null;
 
-  // Check karo ki app installed mode me chal raha hai ya browser me
   function checkIsInstalled() {
     return window.matchMedia('(display-mode: standalone)').matches ||
            window.navigator.standalone === true ||
@@ -210,7 +198,6 @@
 
   let isInstalled = checkIsInstalled();
 
-  // Jab browser ready ho install ke liye
   window.addEventListener('beforeinstallprompt', (e) => {
     e.preventDefault();
     deferredPrompt = e;
@@ -241,20 +228,14 @@
   function triggerInstallFromBlocker() {
     if (deferredPrompt) {
       deferredPrompt.prompt();
-      deferredPrompt.userChoice.then(() => {
-        deferredPrompt = null;
-      });
+      deferredPrompt.userChoice.then(() => { deferredPrompt = null; });
     } else {
-      alert("Browser menu (⋮) → 'Install app' ya 'Add to Home screen' par click karein, phir App icon se website kholo.");
+      alert("Browser menu (⋮) → 'Install app' / 'Add to Home screen' par click karein, phir App icon se website kholo.");
     }
   }
 
-  function showBlocker() {
-    installBlocker.classList.add('active');
-  }
-  function hideBlocker() {
-    installBlocker.classList.remove('active');
-  }
+  function showBlocker() { installBlocker.classList.add('active'); }
+  function hideBlocker() { installBlocker.classList.remove('active'); }
 
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => {
@@ -265,7 +246,6 @@
   function showScreen(name) {
     Object.keys(screens).forEach(k => screens[k].classList.remove('active'));
     screens[name].classList.add('active');
-    // Install button sirf home (Subjects) par dikhana hai, aur tabhi jab install nahi hua ho
     if (name === 'subjects' && !isInstalled) {
       installBtn.style.display = 'block';
     } else {
@@ -273,7 +253,6 @@
     }
   }
 
-  // ====== LOAD SUBJECTS ======
   async function loadSubjects() {
     try {
       const { data, error } = await supabaseClient
@@ -290,7 +269,6 @@
     } catch (err) { console.error('Subjects error:', err); }
   }
 
-  // ====== CHAPTERS ======
   async function openSubject(sub) {
     chapterSubjectTitle.textContent = sub.name;
     showScreen('chapters');
@@ -310,7 +288,6 @@
     } catch (err) { console.error('Chapters error:', err); }
   }
 
-  // ====== CONTENTS ======
   async function openChapter(chap) {
     contentChapterTitle.textContent = chap.title;
     showScreen('content');
@@ -331,35 +308,35 @@
     } catch (err) { console.error('Contents error:', err); }
   }
 
-  // ====== BLOCKER LOGIC ======
   function tryOpenPDF(url, title) {
     if (!isInstalled) {
-      // Agar app install nahi hai to blocker dikhao
       showBlocker();
       return;
     }
-    // Agar app me chal raha hai to PDF kholo
     openPDFInApp(url, title);
   }
 
-  // ====== OPEN PDF (Mozilla PDF.js + Blob) ======
   async function openPDFInApp(url, title) {
     pdfTitle.textContent = title || 'PDF';
     pdfViewer.classList.add('active');
     pdfLoader.classList.add('active');
     pdfFrame.src = '';
 
-    try {
-      const response = await fetch(url);
-      if (!response.ok) throw new Error('Fetch fail');
-      const blob = await response.blob();
+    const fileName = decodeURIComponent(url.split('/').pop());
 
+    try {
+      const response = await fetch(`${BACKEND_URL}/api/pdf/${encodeURIComponent(fileName)}`, {
+        headers: { 'x-app-token': APP_TOKEN }
+      });
+
+      if (!response.ok) throw new Error('Unauthorized or Not Found');
+
+      const blob = await response.blob();
       if (currentBlobUrl) URL.revokeObjectURL(currentBlobUrl);
       currentBlobUrl = URL.createObjectURL(blob);
 
       const viewerUrl = 'https://mozilla.github.io/pdf.js/web/viewer.html?file=' + encodeURIComponent(currentBlobUrl);
       pdfFrame.src = viewerUrl;
-
       pdfLoader.classList.remove('active');
     } catch (err) {
       pdfLoader.classList.remove('active');
@@ -377,7 +354,6 @@
     }
   }
 
-  // ====== SECURITY ======
   document.addEventListener('keydown', (e) => {
     if ((e.ctrlKey && ['s', 'p', 'u', 'c', 'v'].includes(e.key.toLowerCase())) ||
         e.key === 'F12' ||
@@ -386,11 +362,7 @@
     }
   });
 
-  // ====== START ======
-  if (!isInstalled) {
-    // Home par install button dikhao
-    installBtn.style.display = 'block';
-  }
+  if (!isInstalled) installBtn.style.display = 'block';
   loadSubjects();
 </script>
 </body>
