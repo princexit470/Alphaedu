@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Alpha Educational Portal</title>
+  
+  <!-- PWA Meta -->
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#0f172a">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Alpha">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #0f172a;
+      color: #f1f5f9;
+      padding: 16px;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+    }
+    h1 { font-size: 1.3rem; margin-bottom: 16px; color: #38bdf8; display: flex; align-items: center; gap: 10px; }
+    .screen { display: none; }
+    .screen.active { display: block; }
+
+    .header-bar {
+      display: flex; align-items: center; gap: 10px;
+      margin-bottom: 14px; padding: 10px 12px;
+      background: #1e293b; border-radius: 10px; border: 1px solid #334155;
+    }
+    .back-btn {
+      background: #334155; color: #f1f5f9; border: none;
+      padding: 8px 12px; border-radius: 8px; cursor: pointer;
+      font-size: 14px; white-space: nowrap;
+    }
+    .back-btn:hover { background: #475569; }
+    .header-title {
+      font-weight: 600; color: #38bdf8; font-size: 1rem;
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    .list-item {
+      display: block; width: 100%; padding: 14px 16px; margin: 8px 0;
+      background: #1e293b; color: #f1f5f9; border: 1px solid #334155;
+      border-radius: 10px; text-align: left; font-size: 15px; cursor: pointer;
+    }
+    .list-item:hover { background: #334155; border-color: #38bdf8; }
+
+    /* PWA Install Button */
+    #install-btn {
+      display: none; /* Only shown on home screen */
+      width: 100%; padding: 12px; margin-top: 10px;
+      background: #38bdf8; color: #0f172a; border: none;
+      border-radius: 10px; font-size: 15px; font-weight: bold; cursor: pointer;
+    }
+    
+    /* PDF Viewer */
+    #pdf-viewer { display: none; }
+    .toolbar { display: flex; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
+    .toolbar button {
+      flex: 1; min-width: 70px; padding: 8px;
+      background: #334155; color: white; border: none;
+      border-radius: 6px; cursor: pointer; font-size: 14px;
+    }
+    .toolbar button:disabled { opacity: 0.4; cursor: not-allowed; }
+    #pdf-page-area {
+      text-align: center; background: #0f172a; border-radius: 10px;
+      padding: 10px; min-height: 200px;
+      display: flex; align-items: center; justify-content: center;
+    }
+    #pdf-page-area canvas {
+      max-width: 100%; box-shadow: 0 4px 12px rgba(0,0,0,0.5); background: white;
+    }
+    #loader { text-align: center; padding: 20px; color: #94a3b8; display: none; }
+    body.blurred #app { filter: blur(20px); pointer-events: none; }
+  </style>
+</head>
+<body oncontextmenu="return false;" onselectstart="return false;" ondragstart="return false;">
+
+<div id="app">
+  <h1><img src="icons/icon-192.png" width="32" height="32" alt="Logo"> Alpha Educational Portal</h1>
+
+  <!-- STEP 1: Subjects (Home Screen) -->
+  <div id="screen-subjects" class="screen active">
+    <div id="subjects-list"></div>
+    <!-- Install button sirf yahan dikhega -->
+    <button id="install-btn" onclick="installPWA()">📲 Install Alpha App</button>
+  </div>
+
+  <!-- STEP 2: Chapters -->
+  <div id="screen-chapters" class="screen">
+    <div class="header-bar">
+      <button class="back-btn" onclick="showScreen('subjects')">← Back</button>
+      <span class="header-title" id="chapter-subject-title">Chapters</span>
+    </div>
+    <div id="chapters-list"></div>
+  </div>
+
+  <!-- STEP 3: Content + PDF Viewer -->
+  <div id="screen-content" class="screen">
+    <div class="header-bar">
+      <button class="back-btn" onclick="showScreen('chapters')">← Back</button>
+      <span class="header-title" id="content-chapter-title">PDFs</span>
+    </div>
+    <div id="contents-list"></div>
+
+    <div id="pdf-viewer">
+      <div class="header-bar">
+        <button class="back-btn" onclick="closePDF()">← Back to list</button>
+        <span class="header-title" id="pdf-title">PDF</span>
+      </div>
+      <div class="toolbar">
+        <button id="prev-btn" onclick="prevPage()">◀ Prev</button>
+        <button id="page-info" disabled>Page 0 / 0</button>
+        <button id="next-btn" onclick="nextPage()">Next ▶</button>
+      </div>
+      <div class="toolbar">
+        <button onclick="zoomOut()">− Zoom Out</button>
+        <button onclick="zoomReset()">↺ Reset</button>
+        <button onclick="zoomIn()">+ Zoom In</button>
+      </div>
+      <div id="loader">Loading PDF...</div>
+      <div id="pdf-page-area"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Config load karo pehle -->
+<script src="config.js"></script>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+
+<script>
+  // ====== SUPABASE SETUP ======
+  const supabaseClient = window.supabase.createClient(
+    window.ALPHA_CONFIG.SUPABASE_URL,
+    window.ALPHA_CONFIG.SUPABASE_ANON_KEY
+  );
+
+  // ====== PWA SETUP ======
+  let deferredPrompt = null;
+  const installBtn = document.getElementById('install-btn');
+
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredPrompt = e;
+    // Show only if on home screen (subjects)
+    if (screens.subjects.classList.contains('active')) {
+      installBtn.style.display = 'block';
+    }
+  });
+
+  window.addEventListener('appinstalled', () => {
+    installBtn.style.display = 'none';
+    deferredPrompt = null;
+  });
+
+  function installPWA() {
+    if (deferredPrompt) {
+      deferredPrompt.prompt();
+      deferredPrompt.userChoice.then((choiceResult) => {
+        if (choiceResult.outcome === 'accepted') {
+          console.log('User installed PWA');
+        }
+        deferredPrompt = null;
+        installBtn.style.display = 'none';
+      });
+    }
+  }
+
+  // Service worker registration
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('sw.js').catch(err => console.error('SW error', err));
+    });
+  }
+
+  // ====== SCREENS ======
+  const screens = {
+    subjects: document.getElementById('screen-subjects'),
+    chapters: document.getElementById('screen-chapters'),
+    content: document.getElementById('screen-content')
+  };
+
+  const subjectsList = document.getElementById('subjects-list');
+  const chaptersList = document.getElementById('chapters-list');
+  const contentsList = document.getElementById('contents-list');
+  const chapterSubjectTitle = document.getElementById('chapter-subject-title');
+  const contentChapterTitle = document.getElementById('content-chapter-title');
+
+  const pdfViewer = document.getElementById('pdf-viewer');
+  const pdfTitle = document.getElementById('pdf-title');
+  const pdfPageArea = document.getElementById('pdf-page-area');
+  const loader = document.getElementById('loader');
+  const prevBtn = document.getElementById('prev-btn');
+  const nextBtn = document.getElementById('next-btn');
+  const pageInfo = document.getElementById('page-info');
+
+  let currentPDF = null;
+  let currentPage = 1;
+  let totalPages = 0;
+  let currentScale = 1.5;
+  let renderTask = null;
+
+  function showScreen(name) {
+    Object.keys(screens).forEach(k => screens[k].classList.remove('active'));
+    screens[name].classList.add('active');
+    pdfViewer.style.display = 'none';
+    if (name !== 'content') closePDF();
+    
+    // Install button sirf home screen par dikhe
+    if (name === 'subjects' && deferredPrompt) {
+      installBtn.style.display = 'block';
+    } else {
+      installBtn.style.display = 'none';
+    }
+  }
+
+  // ====== LOAD SUBJECTS ======
+  async function loadSubjects() {
+    try {
+      const { data, error } = await supabaseClient
+        .from('subjects')
+        .select('*')
+        .order('order_index', { ascending: true });
+      if (error) throw error;
+
+      subjectsList.innerHTML = '';
+      (data || []).forEach(sub => {
+        const btn = document.createElement('button');
+        btn.className = 'list-item';
+        btn.textContent = sub.name;
+        btn.onclick = () => openSubject(sub);
+        subjectsList.appendChild(btn);
+      });
+    } catch (err) { console.error('Subjects error:', err); }
+  }
+
+  // ====== CHAPTERS ======
+  async function openSubject(sub) {
+    chapterSubjectTitle.textContent = sub.name;
+    showScreen('chapters');
+    chaptersList.innerHTML = '<p style="color:#94a3b8;padding:10px;">Loading...</p>';
+
+    try {
+      const { data, error } = await supabaseClient
+        .from('chapters')
+        .select('*')
+        .eq('subject_id', sub.id)
+        .order('order_index', { ascending: true });
+      if (error) throw error;
+
+      chaptersList.innerHTML = '';
+      if (!data || data.length === 0) {
+        chaptersList.innerHTML = '<p style="color:#94a3b8;padding:10px;">Is subject me koi chapter nahi hai.</p>';
+        return;
+      }
+      data.forEach(chap => {
+        const btn = document.createElement('button');
+        btn.className = 'list-item';
+        btn.textContent = chap.title;
+        btn.onclick = () => openChapter(chap);
+        chaptersList.appendChild(btn);
+      });
+    } catch (err) { console.error('Chapters error:', err); }
+  }
+
+  // ====== CONTENTS ======
+  async function openChapter(chap) {
+    contentChapterTitle.textContent = chap.title;
+    showScreen('content');
+    pdfViewer.style.display = 'none';
+    contentsList.style.display = 'block';
+    contentsList.innerHTML = '<p style="color:#94a3b8;padding:10px;">Loading...</p>';
+
+    try {
+      const { data, error } = await supabaseClient
+        .from('contents')
+        .select('*')
+        .eq('chapter_id', chap.id)
+        .order('order_index', { ascending: true });
+      if (error) throw error;
+
+      contentsList.innerHTML = '';
+      if (!data || data.length === 0) {
+        contentsList.innerHTML = '<p style="color:#94a3b8;padding:10px;">Is chapter me abhi koi PDF nahi hai.</p>';
+        return;
+      }
+      data.forEach(item => {
+        const btn = document.createElement('button');
+        btn.className = 'list-item';
+        let title = item.title;
+        if (!title && item.pdf_url) {
+          title = decodeURIComponent(item.pdf_url.split('/').pop().replace('.pdf', ''));
+        }
+        btn.textContent = '📄 ' + (title || 'PDF');
+        btn.onclick = () => openPDF(item.pdf_url, title);
+        contentsList.appendChild(btn);
+      });
+    } catch (err) { console.error('Contents error:', err); }
+  }
+
+  // ====== PDF OPEN ======
+  async function openPDF(url, title) {
+    try {
+      contentsList.style.display = 'none';
+      pdfViewer.style.display = 'block';
+      pdfTitle.textContent = title || 'PDF';
+      pdfPageArea.innerHTML = '';
+      loader.style.display = 'block';
+      currentScale = 1.5;
+      currentPage = 1;
+
+      const pdf = await pdfjsLib.getDocument(url).promise;
+      currentPDF = pdf;
+      totalPages = pdf.numPages;
+      loader.style.display = 'none';
+
+      await renderCurrentPage();
+    } catch (err) { loader.style.display = 'none'; console.error('PDF open error:', err); }
+  }
+
+  async function renderCurrentPage() {
+    if (!currentPDF) return;
+    if (renderTask) { try { renderTask.cancel(); } catch(e) {} }
+
+    pdfPageArea.innerHTML = '';
+    const page = await currentPDF.getPage(currentPage);
+    const viewport = page.getViewport({ scale: currentScale });
+
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d');
+    canvas.height = viewport.height;
+    canvas.width = viewport.width;
+    pdfPageArea.appendChild(canvas);
+
+    renderTask = page.render({ canvasContext: ctx, viewport });
+    await renderTask.promise;
+
+    pageInfo.textContent = `Page ${currentPage} / ${totalPages}`;
+    prevBtn.disabled = currentPage <= 1;
+    nextBtn.disabled = currentPage >= totalPages;
+  }
+
+  function prevPage() { if (currentPage > 1) { currentPage--; renderCurrentPage(); } }
+  function nextPage() { if (currentPage < totalPages) { currentPage++; renderCurrentPage(); } }
+  function zoomIn() { currentScale = Math.min(currentScale + 0.3, 3.0); renderCurrentPage(); }
+  function zoomOut() { currentScale = Math.max(currentScale - 0.3, 0.5); renderCurrentPage(); }
+  function zoomReset() { currentScale = 1.5; renderCurrentPage(); }
+
+  function closePDF() {
+    pdfViewer.style.display = 'none';
+    pdfPageArea.innerHTML = '';
+    currentPDF = null;
+    if (renderTask) { try { renderTask.cancel(); } catch(e) {} }
+    contentsList.style.display = 'block';
+  }
+
+  // ====== SECURITY / ANTI-SCREENSHOT ======
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) document.body.classList.add('blurred');
+    else document.body.classList.remove('blurred');
+  });
+  window.addEventListener('blur', () => document.body.classList.add('blurred'));
+  window.addEventListener('focus', () => document.body.classList.remove('blurred'));
+
+  document.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey && ['s', 'p', 'u', 'c', 'v'].includes(e.key.toLowerCase())) ||
+        e.key === 'F12' ||
+        (e.ctrlKey && e.shiftKey && ['i', 'j', 'c'].includes(e.key.toLowerCase()))) {
+      e.preventDefault(); return false;
+    }
+  });
+
+  loadSubjects();
+</script>
+</body>
+</html>
