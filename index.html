@@ -325,13 +325,21 @@
     const fileName = decodeURIComponent(url.split('/').pop());
 
     try {
+      // Backend ko wake karne ke liye ping
+      await fetch(`${BACKEND_URL}/`, { method: 'GET' }).catch(() => {});
+
       const response = await fetch(`${BACKEND_URL}/api/pdf/${encodeURIComponent(fileName)}`, {
         headers: { 'x-app-token': APP_TOKEN }
       });
 
-      if (!response.ok) throw new Error('Unauthorized or Not Found');
+      if (!response.ok) {
+        const errText = await response.text();
+        throw new Error(`Backend error ${response.status}: ${errText}`);
+      }
 
       const blob = await response.blob();
+      if (blob.size < 100) throw new Error('PDF data empty');
+
       if (currentBlobUrl) URL.revokeObjectURL(currentBlobUrl);
       currentBlobUrl = URL.createObjectURL(blob);
 
@@ -342,6 +350,7 @@
       pdfLoader.classList.remove('active');
       pdfViewer.classList.remove('active');
       console.error('PDF error:', err);
+      alert('PDF load fail: ' + err.message);
     }
   }
 
