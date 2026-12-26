@@ -243,11 +243,16 @@
     } catch (err) { console.error('Contents error:', err); }
   }
 
-  // PDF ko seedha iframe me open karo (100% working)
-  function openPDF(url, title) {
+  function openPDF(rawUrl, title) {
     pdfTitle.textContent = title || 'PDF';
-    pdfFrame.src = url;
     pdfViewer.classList.add('active');
+    try {
+      const urlObj = new URL(rawUrl);
+      const encodedPath = urlObj.pathname.split('/').map(seg => encodeURIComponent(decodeURIComponent(seg))).join('/');
+      pdfFrame.src = `${urlObj.origin}${encodedPath}${urlObj.search}`;
+    } catch (e) {
+      pdfFrame.src = rawUrl;
+    }
   }
 
   function closePDF() {
