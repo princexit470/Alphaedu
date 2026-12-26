@@ -75,14 +75,6 @@
       text-overflow: ellipsis; white-space: nowrap;
     }
     #pdf-frame { flex: 1; width: 100%; border: none; background: #fff; }
-
-    #pdf-loader {
-      position: fixed; inset: 0; z-index: 10000;
-      background: rgba(15,23,42,0.92); color: #38bdf8;
-      display: none; align-items: center; justify-content: center;
-      font-size: 18px; font-weight: bold;
-    }
-    #pdf-loader.active { display: flex; }
   </style>
 </head>
 <body oncontextmenu="return false;" onselectstart="return false;" ondragstart="return false;">
@@ -120,8 +112,6 @@
   </div>
   <iframe id="pdf-frame" allowfullscreen></iframe>
 </div>
-
-<div id="pdf-loader">Loading PDF...</div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
@@ -178,7 +168,7 @@
         installBtn.style.display = 'none';
       });
     } else {
-      alert("Browser menu (⋮) → 'Install app' ya 'Add to Home screen' par click karein.");
+      alert("Browser menu (⋮) → 'Install app' / 'Add to Home screen' par click karein.");
     }
   }
 
@@ -247,14 +237,14 @@
         btn.className = 'list-item';
         let title = item.title || decodeURIComponent(item.pdf_url.split('/').pop().replace('.pdf', ''));
         btn.textContent = '📄 ' + title;
-        btn.onclick = () => openPDFDirect(item.pdf_url, title);
+        btn.onclick = () => openPDF(item.pdf_url, title);
         contentsList.appendChild(btn);
       });
     } catch (err) { console.error('Contents error:', err); }
   }
 
-  // Direct public URL open karne ka simple tarika
-  function openPDFDirect(url, title) {
+  // PDF ko seedha iframe me open karo (100% working)
+  function openPDF(url, title) {
     pdfTitle.textContent = title || 'PDF';
     pdfFrame.src = url;
     pdfViewer.classList.add('active');
