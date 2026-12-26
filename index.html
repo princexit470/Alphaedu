@@ -188,7 +188,6 @@
     pdfFrame.src = '';
 
     try {
-      // Wake backend
       await fetch(`${BACKEND_URL}/`, { method: 'GET' }).catch(() => {});
 
       const response = await fetch(`${BACKEND_URL}/api/pdf/${encodeURIComponent(fileName)}`, {
@@ -204,7 +203,6 @@
       if (currentBlobUrl) URL.revokeObjectURL(currentBlobUrl);
       currentBlobUrl = URL.createObjectURL(blob);
 
-      // Mobile me native PDF viewer chalane ke liye object tag/embed ya iframe me blob URL
       pdfFrame.src = currentBlobUrl;
       pdfLoader.classList.remove('active');
     } catch (err) {
