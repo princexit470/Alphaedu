@@ -83,33 +83,6 @@
       font-size: 18px; font-weight: bold;
     }
     #pdf-loader.active { display: flex; }
-
-    #install-blocker {
-      position: fixed; inset: 0; z-index: 10005;
-      background: rgba(15, 23, 42, 0.95);
-      backdrop-filter: blur(6px);
-      display: none; align-items: center; justify-content: center;
-      padding: 24px;
-    }
-    #install-blocker.active { display: flex; }
-    .blocker-box {
-      background: #1e293b; border: 1px solid #38bdf8;
-      border-radius: 16px; padding: 24px; max-width: 360px; width: 100%;
-      text-align: center; box-shadow: 0 10px 30px rgba(0,0,0,0.6);
-    }
-    .blocker-box h2 { color: #38bdf8; font-size: 1.25rem; margin-bottom: 12px; }
-    .blocker-box p { color: #cbd5e1; font-size: 0.95rem; line-height: 1.5; margin-bottom: 20px; }
-    .blocker-install-btn {
-      width: 100%; padding: 14px;
-      background: #38bdf8; color: #0f172a; border: none;
-      border-radius: 10px; font-size: 16px; font-weight: bold; cursor: pointer;
-      margin-bottom: 10px;
-    }
-    .blocker-close-btn {
-      width: 100%; padding: 10px;
-      background: transparent; color: #94a3b8; border: 1px solid #334155;
-      border-radius: 10px; font-size: 14px; cursor: pointer;
-    }
   </style>
 </head>
 <body oncontextmenu="return false;" onselectstart="return false;" ondragstart="return false;">
@@ -119,7 +92,7 @@
 
   <div id="screen-subjects" class="screen active">
     <div id="subjects-list"><p style="color:#94a3b8;padding:10px;">Loading subjects...</p></div>
-    <button id="install-btn" onclick="installPWA()">📲 Install Alpha App (PDF ke liye zaroori)</button>
+    <button id="install-btn" onclick="installPWA()">📲 Install Alpha App</button>
   </div>
 
   <div id="screen-chapters" class="screen">
@@ -150,23 +123,11 @@
 
 <div id="pdf-loader">Loading PDF...</div>
 
-<div id="install-blocker">
-  <div class="blocker-box">
-    <h2>📲 App Install Zaroori Hai</h2>
-    <p>PDF dekhne ke liye pehle <b>Alpha App</b> install karein. Website browser me PDF open nahi hoga.</p>
-    <button class="blocker-install-btn" onclick="triggerInstallFromBlocker()">📲 Install Alpha App Now</button>
-    <button class="blocker-close-btn" onclick="hideBlocker()">Baad me karein</button>
-  </div>
-</div>
-
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
 <script>
   const SUPABASE_URL = "https://sarergpgiwmgbsinbznr.supabase.co";
   const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNhcmVyZ3BnaXdtZ2JzaW5iem5yIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgyOTUxMzcsImV4cCI6MjExMzg3MTEzN30.1WcSCAYY2LYQ2nL5cNvM0h14LIReFdUPbwoeppUjv8w";
-
-  const BACKEND_URL = "https://alpha-backend-rdem.onrender.com";
-  const APP_TOKEN = "ALPHA_SUPER_SECRET_TOKEN_2024";
 
   const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
@@ -183,11 +144,8 @@
   const pdfViewer = document.getElementById('pdf-viewer');
   const pdfTitle = document.getElementById('pdf-title');
   const pdfFrame = document.getElementById('pdf-frame');
-  const pdfLoader = document.getElementById('pdf-loader');
   const installBtn = document.getElementById('install-btn');
-  const installBlocker = document.getElementById('install-blocker');
 
-  let currentBlobUrl = null;
   let deferredPrompt = null;
 
   function checkIsInstalled() {
@@ -210,7 +168,6 @@
     isInstalled = true;
     installBtn.style.display = 'none';
     deferredPrompt = null;
-    hideBlocker();
   });
 
   function installPWA() {
@@ -224,18 +181,6 @@
       alert("Browser menu (⋮) → 'Install app' ya 'Add to Home screen' par click karein.");
     }
   }
-
-  function triggerInstallFromBlocker() {
-    if (deferredPrompt) {
-      deferredPrompt.prompt();
-      deferredPrompt.userChoice.then(() => { deferredPrompt = null; });
-    } else {
-      alert("Browser menu (⋮) → 'Install app' / 'Add to Home screen' par click karein, phir App icon se website kholo.");
-    }
-  }
-
-  function showBlocker() { installBlocker.classList.add('active'); }
-  function hideBlocker() { installBlocker.classList.remove('active'); }
 
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => {
@@ -302,65 +247,22 @@
         btn.className = 'list-item';
         let title = item.title || decodeURIComponent(item.pdf_url.split('/').pop().replace('.pdf', ''));
         btn.textContent = '📄 ' + title;
-        btn.onclick = () => tryOpenPDF(item.pdf_url, title);
+        btn.onclick = () => openPDFDirect(item.pdf_url, title);
         contentsList.appendChild(btn);
       });
     } catch (err) { console.error('Contents error:', err); }
   }
 
-  function tryOpenPDF(url, title) {
-    if (!isInstalled) {
-      showBlocker();
-      return;
-    }
-    openPDFInApp(url, title);
-  }
-
-  async function openPDFInApp(url, title) {
+  // Direct public URL open karne ka simple tarika
+  function openPDFDirect(url, title) {
     pdfTitle.textContent = title || 'PDF';
+    pdfFrame.src = url;
     pdfViewer.classList.add('active');
-    pdfLoader.classList.add('active');
-    pdfFrame.src = '';
-
-    const fileName = decodeURIComponent(url.split('/').pop());
-
-    try {
-      // Backend ko wake karne ke liye ping
-      await fetch(`${BACKEND_URL}/`, { method: 'GET' }).catch(() => {});
-
-      const response = await fetch(`${BACKEND_URL}/api/pdf/${encodeURIComponent(fileName)}`, {
-        headers: { 'x-app-token': APP_TOKEN }
-      });
-
-      if (!response.ok) {
-        const errText = await response.text();
-        throw new Error(`Backend error ${response.status}: ${errText}`);
-      }
-
-      const blob = await response.blob();
-      if (blob.size < 100) throw new Error('PDF data empty');
-
-      if (currentBlobUrl) URL.revokeObjectURL(currentBlobUrl);
-      currentBlobUrl = URL.createObjectURL(blob);
-
-      const viewerUrl = 'https://mozilla.github.io/pdf.js/web/viewer.html?file=' + encodeURIComponent(currentBlobUrl);
-      pdfFrame.src = viewerUrl;
-      pdfLoader.classList.remove('active');
-    } catch (err) {
-      pdfLoader.classList.remove('active');
-      pdfViewer.classList.remove('active');
-      console.error('PDF error:', err);
-      alert('PDF load fail: ' + err.message);
-    }
   }
 
   function closePDF() {
     pdfViewer.classList.remove('active');
     pdfFrame.src = '';
-    if (currentBlobUrl) {
-      URL.revokeObjectURL(currentBlobUrl);
-      currentBlobUrl = null;
-    }
   }
 
   document.addEventListener('keydown', (e) => {
