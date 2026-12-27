@@ -180,10 +180,12 @@
 
   let isInstalled = isAppInstalledMode();
 
+  // Install prompt ko capture karo
   window.addEventListener('beforeinstallprompt', (e) => {
     e.preventDefault();
     deferredPrompt = e;
-    if (screens.subjects.classList.contains('active') && !isInstalled) {
+    // Home page par install button dikhao
+    if (!isInstalled) {
       installBtn.style.display = 'block';
     }
   });
@@ -198,12 +200,15 @@
   function installPWA() {
     if (deferredPrompt) {
       deferredPrompt.prompt();
-      deferredPrompt.userChoice.then(() => {
+      deferredPrompt.userChoice.then((choice) => {
+        if (choice.outcome === 'accepted') {
+          installBtn.style.display = 'none';
+        }
         deferredPrompt = null;
-        installBtn.style.display = 'none';
       });
     } else {
-      alert("Browser menu (⋮) → 'Install app' ya 'Add to Home screen' par click karein, phir App icon se website kholo.");
+      // Agar prompt available nahi to manual instructions
+      alert("Install ke liye: Browser ke 3 dots (⋮) → 'Install app' / 'Add to Home screen' par click karein.");
     }
   }
 
@@ -277,7 +282,7 @@
     } catch (err) { console.error('Contents error:', err); }
   }
 
-  // ====== YAHAN LOCK LAGA HAI ======
+  // ====== LOCK: PDF sirf App me khulega ======
   function tryOpenPDF(url, title) {
     if (!isInstalled) {
       openModal();
@@ -286,15 +291,23 @@
     openPDF(url, title);
   }
 
+  // ====== PDF OPEN: URL encode + space fix ======
   function openPDF(rawUrl, title) {
     pdfTitle.textContent = title || 'PDF';
     pdfViewer.classList.add('active');
+
     try {
+      // Agar URL me direct full link hai
       const urlObj = new URL(rawUrl);
+      // Path segments ko encode karo (spaces ko %20 me badlo)
       const encodedPath = urlObj.pathname.split('/').map(seg => encodeURIComponent(decodeURIComponent(seg))).join('/');
-      pdfFrame.src = `${urlObj.origin}${encodedPath}${urlObj.search}`;
+      const finalUrl = `${urlObj.origin}${encodedPath}${urlObj.search}`;
+      pdfFrame.src = finalUrl;
     } catch (e) {
-      pdfFrame.src = rawUrl;
+      // Agar URL relative ya simple file name hai
+      const base = "https://sarergpgiwmgbsinbznr.supabase.co/storage/v1/object/public/Alpha%20pdf/";
+      const fileName = decodeURIComponent(rawUrl.split('/').pop());
+      pdfFrame.src = base + encodeURIComponent(fileName);
     }
   }
 
