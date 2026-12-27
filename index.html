@@ -72,7 +72,24 @@
       flex: 1; margin: 0 10px; overflow: hidden;
       text-overflow: ellipsis; white-space: nowrap;
     }
-    #pdf-frame { flex: 1; width: 100%; border: none; background: #fff; }
+    #pdf-pages {
+      flex: 1; overflow-y: auto; overflow-x: auto;
+      background: #111827; padding: 10px 0;
+      -webkit-overflow-scrolling: touch;
+      text-align: center;
+    }
+    #pdf-pages canvas {
+      display: block; margin: 0 auto 12px;
+      background: #fff; box-shadow: 0 4px 12px rgba(0,0,0,0.5);
+      max-width: 100%;
+    }
+    #pdf-loader {
+      position: fixed; inset: 0; z-index: 10000;
+      background: rgba(15,23,42,0.92); color: #38bdf8;
+      display: none; align-items: center; justify-content: center;
+      font-size: 18px; font-weight: bold;
+    }
+    #pdf-loader.active { display: flex; }
   </style>
 </head>
 <body oncontextmenu="return false;" onselectstart="return false;" ondragstart="return false;">
@@ -108,11 +125,12 @@
     <span id="pdf-title"></span>
     <div style="width:60px;"></div>
   </div>
-  <iframe id="pdf-frame" allowfullscreen></iframe>
+  <div id="pdf-pages"></div>
 </div>
 
+<div id="pdf-loader">Loading PDF...</div>
+
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<!-- Mozilla PDF.js library -->
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 
 <script>
@@ -120,6 +138,9 @@
   const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNhcmVyZ3BnaXdtZ2JzaW5iem5yIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgyOTUxMzcsImV4cCI6MjExMzg3MTEzN30.1WcSCAYY2LYQ2nL5cNvM0h14LIReFdUPbwoeppUjv8w";
 
   const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+  // PDF.js worker setup
+  pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 
   const screens = {
     subjects: document.getElementById('screen-subjects'),
@@ -133,9 +154,15 @@
   const contentChapterTitle = document.getElementById('content-chapter-title');
   const pdfViewer = document.getElementById('pdf-viewer');
   const pdfTitle = document.getElementById('pdf-title');
-  const pdfFrame = document.getElementById('pdf-frame');
+  const pdfPages = document.getElementById('pdf-pages');
+  const pdfLoader = document.getElementById('pdf-loader');
   const installBtn = document.getElementById('install-btn');
 
+  let currentPDF = null;
+  let totalPages = 0;
+  let renderedPages = new Set();
+  let observer = null;
+  let currentBlobUrl = null;
   let deferredPrompt = null;
 
   function isAppInstalledMode() {
@@ -143,7 +170,6 @@
            window.navigator.standalone === true ||
            document.referrer.startsWith('android-app://');
   }
-
   let isInstalled = isAppInstalledMode();
 
   window.addEventListener('beforeinstallprompt', (e) => {
@@ -239,10 +265,14 @@
     } catch (err) { console.error('Contents error:', err); }
   }
 
-  // ====== PDF OPEN: Mozilla PDF.js Viewer ======
-  function openPDF(rawUrl, title) {
+  // ====== PDF OPEN VIA PDF.JS CANVAS ======
+  async function openPDF(rawUrl, title) {
     pdfTitle.textContent = title || 'PDF';
     pdfViewer.classList.add('active');
+    pdfLoader.classList.add('active');
+    pdfPages.innerHTML = '';
+    renderedPages.clear();
+    if (observer) { observer.disconnect(); observer = null; }
 
     try {
       let finalUrl = rawUrl;
@@ -254,16 +284,80 @@
         finalUrl = `${urlObj.origin}${encodedPath}${urlObj.search}`;
       }
 
-      // Mozilla PDF.js Viewer directly load karo (fast, native zoom, no Google delay)
-      pdfFrame.src = `https://mozilla.github.io/pdf.js/web/viewer.html?file=${encodeURIComponent(finalUrl)}`;
-    } catch (e) {
-      pdfFrame.src = rawUrl;
+      // Fetch into Blob (fast, no Google Drive, no URL exposure)
+      const response = await fetch(finalUrl);
+      if (!response.ok) throw new Error('Fetch fail: ' + response.status);
+      const blob = await response.blob();
+
+      if (currentBlobUrl) URL.revokeObjectURL(currentBlobUrl);
+      currentBlobUrl = URL.createObjectURL(blob);
+
+      const pdf = await pdfjsLib.getDocument(currentBlobUrl).promise;
+      currentPDF = pdf;
+      totalPages = pdf.numPages;
+
+      pdfLoader.classList.remove('active');
+
+      await renderPage(1);
+      if (totalPages >= 2) await renderPage(2);
+
+      setupObserver();
+    } catch (err) {
+      pdfLoader.classList.remove('active');
+      pdfViewer.classList.remove('active');
+      console.error('PDF error:', err);
+      alert('PDF load fail: ' + err.message);
     }
+  }
+
+  async function renderPage(pageNum) {
+    if (renderedPages.has(pageNum)) return;
+    renderedPages.add(pageNum);
+
+    const page = await currentPDF.getPage(pageNum);
+    const containerWidth = pdfPages.clientWidth || window.innerWidth;
+    const unscaled = page.getViewport({ scale: 1 });
+    const scale = containerWidth / unscaled.width;
+    const viewport = page.getViewport({ scale: scale * window.devicePixelRatio });
+
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d');
+    canvas.width = viewport.width;
+    canvas.height = viewport.height;
+    canvas.style.width = '100%';
+    canvas.style.height = 'auto';
+    canvas.dataset.page = pageNum;
+
+    pdfPages.appendChild(canvas);
+    await page.render({ canvasContext: ctx, viewport }).promise;
+  }
+
+  function setupObserver() {
+    if (observer) observer.disconnect();
+    observer = new IntersectionObserver((entries) => {
+      entries.forEach(entry => {
+        if (entry.isIntersecting) {
+          const p = parseInt(entry.target.dataset.page, 10);
+          if (p + 1 <= totalPages && !renderedPages.has(p + 1)) {
+            renderPage(p + 1).then(() => {
+              const nextCanvas = pdfPages.querySelector(`canvas[data-page="${p + 1}"]`);
+              if (nextCanvas && observer) observer.observe(nextCanvas);
+            });
+          }
+        }
+      });
+    }, { root: pdfPages, rootMargin: '300px' });
+
+    pdfPages.querySelectorAll('canvas').forEach(c => observer.observe(c));
   }
 
   function closePDF() {
     pdfViewer.classList.remove('active');
-    pdfFrame.src = '';
+    pdfPages.innerHTML = '';
+    renderedPages.clear();
+    currentPDF = null;
+    if (observer) { observer.disconnect(); observer = null; }
+    if (currentBlobUrl) { URL.revokeObjectURL(currentBlobUrl); currentBlobUrl = null; }
   }
 
   document.addEventListener('keydown', (e) => {
