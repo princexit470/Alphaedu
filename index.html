@@ -18,6 +18,7 @@
       background: #0f172a; color: #f1f5f9;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       padding: 16px; min-height: 100vh;
+      user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
     }
     h1 { font-size: 1.4rem; margin-bottom: 16px; color: #38bdf8; display: flex; align-items: center; gap: 10px; }
     .alpha-logo {
@@ -111,6 +112,8 @@
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<!-- Mozilla PDF.js library -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 
 <script>
   const SUPABASE_URL = "https://sarergpgiwmgbsinbznr.supabase.co";
@@ -236,26 +239,23 @@
     } catch (err) { console.error('Contents error:', err); }
   }
 
-  // ====== PDF OPEN WITH ZOOM SUPPORT (Google Docs Viewer) ======
+  // ====== PDF OPEN: Mozilla PDF.js Viewer ======
   function openPDF(rawUrl, title) {
     pdfTitle.textContent = title || 'PDF';
     pdfViewer.classList.add('active');
 
     try {
       let finalUrl = rawUrl;
-
-      // Agar URL full nahi hai to Supabase bucket ka base laga do
       if (!rawUrl.startsWith('http')) {
         finalUrl = "https://sarergpgiwmgbsinbznr.supabase.co/storage/v1/object/public/Alpha%20pdf/" + encodeURIComponent(rawUrl);
       } else {
-        // URL ke path me spaces ko encode karo
         const urlObj = new URL(rawUrl);
         const encodedPath = urlObj.pathname.split('/').map(seg => encodeURIComponent(decodeURIComponent(seg))).join('/');
         finalUrl = `${urlObj.origin}${encodedPath}${urlObj.search}`;
       }
 
-      // Google Docs Viewer use karo taaki mobile par pinch zoom + zoom buttons kaam karein
-      pdfFrame.src = `https://docs.google.com/gview?embedded=true&url=${encodeURIComponent(finalUrl)}`;
+      // Mozilla PDF.js Viewer directly load karo (fast, native zoom, no Google delay)
+      pdfFrame.src = `https://mozilla.github.io/pdf.js/web/viewer.html?file=${encodeURIComponent(finalUrl)}`;
     } catch (e) {
       pdfFrame.src = rawUrl;
     }
