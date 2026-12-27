@@ -9,8 +9,6 @@
   <meta name="theme-color" content="#0f172a">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="Alpha">
   <link rel="apple-touch-icon" href="icon-192.png">
   <link rel="icon" type="image/png" href="icon-192.png">
 
@@ -20,7 +18,6 @@
       background: #0f172a; color: #f1f5f9;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       padding: 16px; min-height: 100vh;
-      user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
     }
     h1 { font-size: 1.4rem; margin-bottom: 16px; color: #38bdf8; display: flex; align-items: center; gap: 10px; }
     .alpha-logo {
@@ -75,30 +72,6 @@
       text-overflow: ellipsis; white-space: nowrap;
     }
     #pdf-frame { flex: 1; width: 100%; border: none; background: #fff; }
-
-    #install-modal {
-      position: fixed; inset: 0; z-index: 10000;
-      background: rgba(15, 23, 42, 0.92);
-      display: none; align-items: center; justify-content: center;
-      padding: 24px;
-    }
-    #install-modal.active { display: flex; }
-    .modal-box {
-      background: #1e293b; border: 1px solid #38bdf8;
-      border-radius: 14px; padding: 20px; max-width: 340px; width: 100%;
-      text-align: center;
-    }
-    .modal-box h2 { color: #38bdf8; font-size: 1.15rem; margin-bottom: 10px; }
-    .modal-box p { color: #cbd5e1; font-size: 0.9rem; margin-bottom: 16px; line-height: 1.5; }
-    .modal-btn {
-      width: 100%; padding: 12px; background: #38bdf8; color: #0f172a;
-      border: none; border-radius: 8px; font-weight: bold; cursor: pointer;
-      margin-bottom: 8px;
-    }
-    .modal-close {
-      width: 100%; padding: 10px; background: transparent;
-      color: #94a3b8; border: 1px solid #334155; border-radius: 8px; cursor: pointer;
-    }
   </style>
 </head>
 <body oncontextmenu="return false;" onselectstart="return false;" ondragstart="return false;">
@@ -137,15 +110,6 @@
   <iframe id="pdf-frame" allowfullscreen></iframe>
 </div>
 
-<div id="install-modal">
-  <div class="modal-box">
-    <h2>📲 App Install Karein</h2>
-    <p>PDF dekhne ke liye Alpha App install karke usi ke andar website kholein.</p>
-    <button class="modal-btn" onclick="installPWA()">Install App</button>
-    <button class="modal-close" onclick="closeModal()">Baad me</button>
-  </div>
-</div>
-
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
 <script>
@@ -168,7 +132,6 @@
   const pdfTitle = document.getElementById('pdf-title');
   const pdfFrame = document.getElementById('pdf-frame');
   const installBtn = document.getElementById('install-btn');
-  const installModal = document.getElementById('install-modal');
 
   let deferredPrompt = null;
 
@@ -180,12 +143,10 @@
 
   let isInstalled = isAppInstalledMode();
 
-  // Install prompt ko capture karo
   window.addEventListener('beforeinstallprompt', (e) => {
     e.preventDefault();
     deferredPrompt = e;
-    // Home page par install button dikhao
-    if (!isInstalled) {
+    if (screens.subjects.classList.contains('active') && !isInstalled) {
       installBtn.style.display = 'block';
     }
   });
@@ -194,26 +155,19 @@
     isInstalled = true;
     installBtn.style.display = 'none';
     deferredPrompt = null;
-    closeModal();
   });
 
   function installPWA() {
     if (deferredPrompt) {
       deferredPrompt.prompt();
-      deferredPrompt.userChoice.then((choice) => {
-        if (choice.outcome === 'accepted') {
-          installBtn.style.display = 'none';
-        }
+      deferredPrompt.userChoice.then(() => {
         deferredPrompt = null;
+        installBtn.style.display = 'none';
       });
     } else {
-      // Agar prompt available nahi to manual instructions
-      alert("Install ke liye: Browser ke 3 dots (⋮) → 'Install app' / 'Add to Home screen' par click karein.");
+      alert("Browser menu (⋮) → 'Install app' / 'Add to Home screen' par click karein.");
     }
   }
-
-  function openModal() { installModal.classList.add('active'); }
-  function closeModal() { installModal.classList.remove('active'); }
 
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => {
@@ -276,38 +230,34 @@
         btn.className = 'list-item';
         let title = item.title || decodeURIComponent(item.pdf_url.split('/').pop().replace('.pdf', ''));
         btn.textContent = '📄 ' + title;
-        btn.onclick = () => tryOpenPDF(item.pdf_url, title);
+        btn.onclick = () => openPDF(item.pdf_url, title);
         contentsList.appendChild(btn);
       });
     } catch (err) { console.error('Contents error:', err); }
   }
 
-  // ====== LOCK: PDF sirf App me khulega ======
-  function tryOpenPDF(url, title) {
-    if (!isInstalled) {
-      openModal();
-      return;
-    }
-    openPDF(url, title);
-  }
-
-  // ====== PDF OPEN: URL encode + space fix ======
+  // ====== PDF OPEN WITH ZOOM SUPPORT (Google Docs Viewer) ======
   function openPDF(rawUrl, title) {
     pdfTitle.textContent = title || 'PDF';
     pdfViewer.classList.add('active');
 
     try {
-      // Agar URL me direct full link hai
-      const urlObj = new URL(rawUrl);
-      // Path segments ko encode karo (spaces ko %20 me badlo)
-      const encodedPath = urlObj.pathname.split('/').map(seg => encodeURIComponent(decodeURIComponent(seg))).join('/');
-      const finalUrl = `${urlObj.origin}${encodedPath}${urlObj.search}`;
-      pdfFrame.src = finalUrl;
+      let finalUrl = rawUrl;
+
+      // Agar URL full nahi hai to Supabase bucket ka base laga do
+      if (!rawUrl.startsWith('http')) {
+        finalUrl = "https://sarergpgiwmgbsinbznr.supabase.co/storage/v1/object/public/Alpha%20pdf/" + encodeURIComponent(rawUrl);
+      } else {
+        // URL ke path me spaces ko encode karo
+        const urlObj = new URL(rawUrl);
+        const encodedPath = urlObj.pathname.split('/').map(seg => encodeURIComponent(decodeURIComponent(seg))).join('/');
+        finalUrl = `${urlObj.origin}${encodedPath}${urlObj.search}`;
+      }
+
+      // Google Docs Viewer use karo taaki mobile par pinch zoom + zoom buttons kaam karein
+      pdfFrame.src = `https://docs.google.com/gview?embedded=true&url=${encodeURIComponent(finalUrl)}`;
     } catch (e) {
-      // Agar URL relative ya simple file name hai
-      const base = "https://sarergpgiwmgbsinbznr.supabase.co/storage/v1/object/public/Alpha%20pdf/";
-      const fileName = decodeURIComponent(rawUrl.split('/').pop());
-      pdfFrame.src = base + encodeURIComponent(fileName);
+      pdfFrame.src = rawUrl;
     }
   }
 
